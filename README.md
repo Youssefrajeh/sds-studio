@@ -81,7 +81,11 @@ cookies.
 | sds_documents | Issued SDS versions, English and French |
 
 The starter library of raw materials and the H/P statement wording live in
-code (`src/lib/library.ts`, `src/lib/statements.ts`).
+code (`src/lib/library.ts`, `src/lib/statements.ts`), so every company gets them
+without copying data. The library has 47 common cleaning and detergent
+materials. Entries marked Health Canada use the concentration limits from
+Health Canada's WHMIS hazardous substance assessments; the rest are typical
+supplier classifications. Check every entry against the actual supplier SDS.
 
 ## Scripts
 

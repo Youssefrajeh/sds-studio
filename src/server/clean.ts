@@ -45,6 +45,7 @@ export function cleanMaterial(b: Partial<RawMaterial>) {
     supplier_name: str(b.supplier_name, 200),
     supplier_sds_url: str(b.supplier_sds_url, 1000),
     source: (["supplier", "pubchem", "echa", "manual"].includes(String(b.source)) ? b.source : "supplier") as RawMaterial["source"],
+    reference: "",
     hazards: (Array.isArray(b.hazards) ? b.hazards : []).slice(0, 50).map(cleanHazard),
   };
 }

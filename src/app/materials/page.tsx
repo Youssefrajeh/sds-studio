@@ -57,7 +57,11 @@ export default function MaterialsPage() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold">Raw materials</h1>
-          <p className="text-gray-600">Enter each material once, from its supplier&apos;s SDS. Library items are shared starting points.</p>
+          <p className="text-gray-600">
+            Enter each material once, from its supplier&apos;s SDS. Library items are shared starting points: those marked
+            Health Canada use its WHMIS assessments, the rest are typical supplier data. Always check them against your
+            supplier&apos;s SDS.
+          </p>
         </div>
         <button className="btn-primary" onClick={() => { setEdit(blank()); setMsg(null); }}>New material</button>
       </div>
@@ -153,7 +157,17 @@ export default function MaterialsPage() {
                 <td className="px-4 py-2.5 text-gray-700">
                   {m.hazards.length ? [...new Set(m.hazards.map((h) => h.h_code ?? h.category))].join(", ") : "None"}
                 </td>
-                <td className="px-4 py-2.5 text-gray-700">{m.company_id ? "Yours" : "Library"}</td>
+                <td className="px-4 py-2.5 text-gray-700">
+                  {m.company_id ? (
+                    "Yours"
+                  ) : m.reference ? (
+                    <a href={m.reference} target="_blank" rel="noreferrer" className="font-medium text-accent hover:underline">
+                      Health Canada
+                    </a>
+                  ) : (
+                    "Typical supplier data"
+                  )}
+                </td>
                 <td className="px-4 py-2.5 text-right">
                   {m.company_id && (
                     <button className="font-semibold text-accent" onClick={() => setEdit(m)}>Edit</button>

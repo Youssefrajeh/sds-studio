@@ -16,6 +16,18 @@ export const H_STATEMENTS: Record<string, Bi> = {
   H312: { en: "Harmful in contact with skin.", fr: "Nocif par contact cutané." },
   H332: { en: "Harmful if inhaled.", fr: "Nocif par inhalation." },
   H336: { en: "May cause drowsiness or dizziness.", fr: "Peut provoquer somnolence ou vertiges." },
+  H226: { en: "Flammable liquid and vapour.", fr: "Liquide et vapeurs inflammables." },
+  H227: { en: "Combustible liquid.", fr: "Liquide combustible." },
+  H272: { en: "May intensify fire; oxidizer.", fr: "Peut aggraver un incendie; comburant." },
+  H301: { en: "Toxic if swallowed.", fr: "Toxique en cas d'ingestion." },
+  H304: {
+    en: "May be fatal if swallowed and enters airways.",
+    fr: "Peut être mortel en cas d'ingestion et de pénétration dans les voies respiratoires.",
+  },
+  H317: { en: "May cause an allergic skin reaction.", fr: "Peut provoquer une allergie cutanée." },
+  H331: { en: "Toxic if inhaled.", fr: "Toxique par inhalation." },
+  H335: { en: "May cause respiratory irritation.", fr: "Peut irriter les voies respiratoires." },
+  H370: { en: "Causes damage to organs.", fr: "Risque avéré d'effets graves pour les organes." },
 };
 
 export const P_STATEMENTS: Record<string, Bi> = {

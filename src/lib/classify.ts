@@ -95,7 +95,10 @@ export function classify(ingredients: Ingredient[], materials: RawMaterial[]): C
       if (!a && !b) return null;
       return limitOf(b) ?? limitOf(a) ?? 5;
     });
-    corrCat = s1A.total >= 1 ? "1A" : s1B.total >= 1 ? "1B" : "1C";
+    // Sub-categories are only given when every corrosive ingredient has one.
+    // WHMIS data (e.g. Health Canada assessments) often give plain Category 1.
+    const plain = items.some(({ m, c }) => c >= CUT_OFF && rows(m, "skin_corr").some((r) => r.category === "1"));
+    corrCat = plain ? "1" : s1A.total >= 1 ? "1A" : s1B.total >= 1 ? "1B" : "1C";
   }
 
   // --- Skin irritation, category 2 ---
@@ -127,7 +130,7 @@ export function classify(ingredients: Ingredient[], materials: RawMaterial[]): C
   if (corr) classes.push({ key: "skin_corr", category: corrCat, h_code: "H314" });
   if (irrit) classes.push({ key: "skin_irrit", category: "2", h_code: "H315" });
   if (dam) classes.push({ key: "eye_dam", category: "1", h_code: "H318" });
-  if (eIrrit) classes.push({ key: "eye_irrit", category: "2", h_code: "H319" });
+  if (eIrrit) classes.push({ key: "eye_irrit", category: "2A", h_code: "H319" });
 
   // H314 already covers eye damage, so H318 is not repeated with it.
   const hStatements = classes.map((c) => c.h_code).filter((c, _, all) => !(c === "H318" && all.includes("H314")));
@@ -146,8 +149,9 @@ export function classify(ingredients: Ingredient[], materials: RawMaterial[]): C
 
   const signalWord = corr || dam ? "Danger" : irrit || eIrrit ? "Warning" : null;
 
-  const otherHazards = items.flatMap(({ m, c }) =>
-    c >= 1 ? rows(m, "other").map((r) => ({ name: m.name, category: r.category, h_code: r.h_code })) : [],
+  // Flag every other hazard present, at any level: sensitizers matter well below 1 %.
+  const otherHazards = items.flatMap(({ m }) =>
+    rows(m, "other").map((r) => ({ name: m.name, category: r.category, h_code: r.h_code })),
   );
   if (otherHazards.length)
     warnings.push("Some ingredients have other hazards (shown below) that this version does not classify yet. Review them before issuing the SDS.");

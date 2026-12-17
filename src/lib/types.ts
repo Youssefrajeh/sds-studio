@@ -18,7 +18,9 @@ export interface RawMaterial {
   cas_number: string;
   supplier_name: string;
   supplier_sds_url: string;
-  source: "supplier" | "pubchem" | "echa" | "manual";
+  source: "supplier" | "pubchem" | "echa" | "manual" | "health_canada" | "typical";
+  /** Link to the source of the classification (e.g. a Health Canada assessment). */
+  reference?: string;
   hazards: HazardRow[];
 }
 
