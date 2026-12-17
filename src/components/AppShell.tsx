@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { api, getMode } from "@/lib/store";
+import { api, getConfig } from "@/lib/store";
 
 const NAV = [
   { href: "/products", label: "Products" },
@@ -17,33 +17,24 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const isLogin = path.startsWith("/login");
   const [mode, setMode] = useState<"db" | "demo" | null>(null);
   const [authed, setAuthed] = useState(false);
-  const [email, setEmail] = useState<string | null>(null);
 
   useEffect(() => {
     let live = true;
-    getMode().then(async (m) => {
+    // Ask again when moving to or from the login page, so a sign-in or sign-out is picked up.
+    getConfig(true).then(({ mode: m, signedIn }) => {
       if (!live) return;
       setMode(m);
-      if (m === "demo") {
-        if (isLogin) router.replace("/products");
-        return;
-      }
-      if (isLogin) return;
-      try {
-        const me = await api<{ email: string | null }>("/api/auth/me");
-        if (!live) return;
-        setEmail(me.email);
-        setAuthed(true);
-      } catch {
-        router.replace("/login");
-      }
+      setAuthed(signedIn);
+      if (m === "demo" && isLogin) router.replace("/products");
+      else if (m === "db" && !isLogin && !signedIn) router.replace("/login");
+      else if (m === "db" && isLogin && signedIn) router.replace("/products");
     });
     return () => {
       live = false;
     };
   }, [isLogin, router]);
 
-  const ready = mode === "demo" ? !isLogin : mode === "db" && (isLogin || authed);
+  const ready = mode === "demo" ? !isLogin : mode === "db" && (isLogin ? !authed : authed);
 
   async function signOut() {
     await api("/api/auth/logout", { method: "POST" });
@@ -74,7 +65,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                   {n.label}
                 </Link>
               ))}
-              {mode === "db" && email && (
+              {mode === "db" && authed && !isLogin && (
                 <button onClick={signOut} className="text-gray-300 hover:text-white">
                   Sign out
                 </button>

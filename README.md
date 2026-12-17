@@ -49,6 +49,13 @@ Tailwind's native binaries. After you add or change Tailwind classes, run
 `npm run css` (or `npm run css:watch` while you work) on a machine that allows
 native Node modules. Edit `src/styles/tailwind.css`, never `globals.css`.
 
+For the fastest experience (for example to show the app to someone), run a
+production build instead of dev mode:
+
+```bash
+npm run demo
+```
+
 ## Connect MongoDB
 
 1. Create a free cluster on MongoDB Atlas (M0).

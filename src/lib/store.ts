@@ -171,14 +171,22 @@ const apiStore: Store = {
 
 // ---------------- mode ----------------
 
-let modePromise: Promise<"db" | "demo"> | null = null;
-/** "db" when the server has a database configured, otherwise "demo". */
-export function getMode() {
-  modePromise ??= api<{ db: boolean }>("/api/config")
-    .then((r): "db" | "demo" => (r.db ? "db" : "demo"))
-    .catch((): "db" | "demo" => "demo");
-  return modePromise;
+export interface AppConfig {
+  mode: "db" | "demo";
+  signedIn: boolean;
 }
+
+let configPromise: Promise<AppConfig> | null = null;
+/** Asks the server once whether a database is set up and the user is signed in. */
+export function getConfig(refresh = false) {
+  if (refresh) configPromise = null;
+  configPromise ??= api<{ db: boolean; signedIn: boolean }>("/api/config")
+    .then((r): AppConfig => ({ mode: r.db ? "db" : "demo", signedIn: r.signedIn }))
+    .catch((): AppConfig => ({ mode: "demo", signedIn: false }));
+  return configPromise;
+}
+
+export const getMode = async () => (await getConfig()).mode;
 
 const pick = async () => ((await getMode()) === "db" ? apiStore : localStore);
 

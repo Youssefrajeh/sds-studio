@@ -10,7 +10,8 @@
     "test": "node --test tests/classify.test.ts",
     "postinstall": "node scripts/use-wasm-swc.mjs",
     "css": "tailwindcss -i src/styles/tailwind.css -o src/app/globals.css",
-    "css:watch": "tailwindcss -i src/styles/tailwind.css -o src/app/globals.css --watch"
+    "css:watch": "tailwindcss -i src/styles/tailwind.css -o src/app/globals.css --watch",
+    "demo": "next build --webpack && next start"
   },
   "dependencies": {
     "mongodb": "^7.10.1",
