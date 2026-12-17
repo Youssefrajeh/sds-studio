@@ -35,7 +35,10 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000. With no Supabase keys the app runs in **demo mode**
+Open http://localhost:3000.
+
+The scripts use webpack with the WebAssembly compiler as a fallback, so the app
+also runs on Windows PCs where Smart App Control blocks Next.js's native compiler. With no Supabase keys the app runs in **demo mode**
 and saves data in the browser.
 
 ## Connect Supabase
