@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { DEMO_MODE, supabase } from "@/lib/store";
+import { api, getMode } from "@/lib/store";
 
 const NAV = [
   { href: "/products", label: "Products" },
@@ -15,24 +15,39 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const router = useRouter();
   const isLogin = path.startsWith("/login");
-  const [ready, setReady] = useState(DEMO_MODE || isLogin);
+  const [mode, setMode] = useState<"db" | "demo" | null>(null);
+  const [authed, setAuthed] = useState(false);
   const [email, setEmail] = useState<string | null>(null);
 
   useEffect(() => {
-    if (DEMO_MODE || isLogin) return;
-    (async () => {
-      const sb = supabase();
-      const { data } = await sb.auth.getUser();
-      if (!data.user) return router.replace("/login");
-      const { data: row } = await sb.from("users").select("company_id").eq("id", data.user.id).maybeSingle();
-      if (!row) return router.replace("/login?step=company");
-      setEmail(data.user.email ?? null);
-      setReady(true);
-    })();
+    let live = true;
+    getMode().then(async (m) => {
+      if (!live) return;
+      setMode(m);
+      if (m === "demo") {
+        if (isLogin) router.replace("/products");
+        return;
+      }
+      if (isLogin) return;
+      try {
+        const me = await api<{ email: string | null }>("/api/auth/me");
+        if (!live) return;
+        setEmail(me.email);
+        setAuthed(true);
+      } catch {
+        router.replace("/login");
+      }
+    });
+    return () => {
+      live = false;
+    };
   }, [isLogin, router]);
 
+  const ready = mode === "demo" ? !isLogin : mode === "db" && (isLogin || authed);
+
   async function signOut() {
-    await supabase().auth.signOut();
+    await api("/api/auth/logout", { method: "POST" });
+    setAuthed(false);
     router.replace("/login");
   }
 
@@ -59,7 +74,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                   {n.label}
                 </Link>
               ))}
-              {!DEMO_MODE && email && (
+              {mode === "db" && email && (
                 <button onClick={signOut} className="text-gray-300 hover:text-white">
                   Sign out
                 </button>
@@ -68,9 +83,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           )}
         </div>
       </header>
-      {DEMO_MODE && (
+      {mode === "demo" && (
         <div className="no-print border-b border-orange-200 bg-orange-50 px-5 py-2 text-center text-sm text-orange-900">
-          Demo mode: data is saved in this browser only. Add your Supabase keys to <code>.env.local</code> to use the database.
+          Demo mode: data is saved in this browser only. Add MONGODB_URI to <code>.env.local</code> to use the database.
         </div>
       )}
       <main className="mx-auto max-w-6xl px-5 py-8">{ready ? children : <p className="text-gray-600">Loading…</p>}</main>

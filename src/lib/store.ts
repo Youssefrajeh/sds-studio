@@ -1,23 +1,12 @@
 "use client";
 
-// Data access. With Supabase keys in .env.local the app uses the database
-// (and Row Level Security keeps each company's data private). Without keys it
-// runs in demo mode and keeps everything in this browser's localStorage.
+// Data access. When the server has MONGODB_URI set, the app talks to its own
+// API routes (src/app/api), which read and write MongoDB for the signed-in
+// company. Without it the app runs in demo mode and keeps everything in this
+// browser's localStorage.
 
-import { createBrowserClient } from "@supabase/ssr";
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { LIBRARY } from "./library";
 import type { Company, Product, RawMaterial, SdsRecord } from "./types";
-
-const URL_ = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-export const DEMO_MODE = !URL_ || !KEY;
-
-let client: SupabaseClient | null = null;
-export function supabase(): SupabaseClient {
-  if (!client) client = createBrowserClient(URL_!, KEY!);
-  return client;
-}
 
 export interface Store {
   getCompany(): Promise<Company | null>;
@@ -29,11 +18,10 @@ export interface Store {
   saveProduct(p: Product): Promise<Product>;
   deleteProduct(id: string): Promise<void>;
   listSds(productId: string): Promise<SdsRecord[]>;
-  addSds(r: SdsRecord): Promise<void>;
+  issueSds(productId: string, data: Pick<SdsRecord, "signal_word" | "classification">): Promise<SdsRecord[]>;
 }
 
 const uuid = () => crypto.randomUUID();
-export const newId = uuid;
 
 // ---------------- demo mode (localStorage) ----------------
 
@@ -132,112 +120,77 @@ const localStore: Store = {
   async listSds(productId) {
     return load().sds.filter((s) => s.product_id === productId);
   },
-  async addSds(r) {
+  async issueSds(productId, data) {
     const db = load();
-    db.sds.push(r);
+    const version = Math.max(0, ...db.sds.filter((s) => s.product_id === productId).map((s) => s.version)) + 1;
+    const issued_at = new Date().toISOString();
+    const recs: SdsRecord[] = (["en", "fr"] as const).map((language) => ({ product_id: productId, version, language, issued_at, ...data }));
+    db.sds.push(...recs);
     save(db);
+    return recs;
   },
 };
 
-// ---------------- Supabase ----------------
+// ---------------- API (MongoDB on the server) ----------------
 
-function check<T>(res: { data: T; error: { message: string } | null }): T {
-  if (res.error) throw new Error(res.error.message);
-  return res.data;
+export class ApiError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
 }
 
-async function companyId(): Promise<string> {
-  const sb = supabase();
-  const { data } = await sb.auth.getUser();
-  if (!data.user) throw new Error("Not signed in");
-  const row = check(await sb.from("users").select("company_id").eq("id", data.user.id).maybeSingle());
-  if (!row) throw new Error("No company yet");
-  return (row as { company_id: string }).company_id;
+export async function api<T>(path: string, init?: { method?: string; body?: unknown }): Promise<T> {
+  const res = await fetch(path, {
+    method: init?.method ?? "GET",
+    headers: init?.body !== undefined ? { "Content-Type": "application/json" } : undefined,
+    body: init?.body !== undefined ? JSON.stringify(init.body) : undefined,
+    credentials: "same-origin",
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiError(res.status, (data as { error?: string }).error ?? `Request failed (${res.status})`);
+  return data as T;
 }
 
-type MatRow = Omit<RawMaterial, "hazards"> & { hazard_classes: RawMaterial["hazards"] };
-type ProdRow = Omit<Product, "ingredients"> & { product_ingredients: Product["ingredients"] };
-
-const dbStore: Store = {
-  async getCompany() {
-    const sb = supabase();
-    const id = await companyId().catch(() => null);
-    if (!id) return null;
-    return check(await sb.from("companies").select("*").eq("id", id).single()) as Company;
+const apiStore: Store = {
+  getCompany: () => api<Company>("/api/company"),
+  saveCompany: (c) => api<Company>("/api/company", { method: "PUT", body: c }),
+  listMaterials: () => api<RawMaterial[]>("/api/materials"),
+  saveMaterial: (m) => api<RawMaterial>("/api/materials", { method: "POST", body: m }),
+  listProducts: () => api<Product[]>("/api/products"),
+  getProduct: (id) => api<Product>(`/api/products/${encodeURIComponent(id)}`).catch((e) => {
+    if (e instanceof ApiError && e.status === 404) return null;
+    throw e;
+  }),
+  saveProduct: (p) => api<Product>("/api/products", { method: "POST", body: p }),
+  deleteProduct: async (id) => {
+    await api(`/api/products/${encodeURIComponent(id)}`, { method: "DELETE" });
   },
-  async saveCompany(c) {
-    const { id, ...rest } = c;
-    return check(await supabase().from("companies").update(rest).eq("id", id).select().single()) as Company;
-  },
-  async listMaterials() {
-    const rows = check(
-      await supabase()
-        .from("raw_materials")
-        .select("*, hazard_classes(hazard_class, category, h_code, concentration_limit)")
-        .order("name"),
-    ) as MatRow[];
-    return rows.map(({ hazard_classes, ...m }) => ({ ...m, hazards: hazard_classes ?? [] }));
-  },
-  async saveMaterial(m) {
-    const sb = supabase();
-    const company_id = await companyId();
-    const { hazards, ...rest } = m;
-    const saved = check(
-      await sb.from("raw_materials").upsert({ ...rest, id: m.id || uuid(), company_id }).select().single(),
-    ) as RawMaterial;
-    check(await sb.from("hazard_classes").delete().eq("raw_material_id", saved.id));
-    if (hazards.length)
-      check(await sb.from("hazard_classes").insert(hazards.map((h) => ({ ...h, raw_material_id: saved.id }))));
-    return { ...saved, hazards };
-  },
-  async listProducts() {
-    const rows = check(
-      await supabase()
-        .from("products")
-        .select("*, product_ingredients(raw_material_id, percent_by_weight)")
-        .order("updated_at", { ascending: false }),
-    ) as ProdRow[];
-    return rows.map(({ product_ingredients, ...p }) => ({ ...p, ingredients: product_ingredients ?? [] }));
-  },
-  async getProduct(id) {
-    const row = check(
-      await supabase()
-        .from("products")
-        .select("*, product_ingredients(raw_material_id, percent_by_weight)")
-        .eq("id", id)
-        .maybeSingle(),
-    ) as ProdRow | null;
-    if (!row) return null;
-    const { product_ingredients, ...p } = row;
-    return { ...p, ingredients: product_ingredients ?? [] };
-  },
-  async saveProduct(p) {
-    const sb = supabase();
-    const company_id = await companyId();
-    const { ingredients, ...rest } = p;
-    const saved = check(
-      await sb
-        .from("products")
-        .upsert({ ...rest, id: p.id || uuid(), company_id, updated_at: new Date().toISOString() })
-        .select()
-        .single(),
-    ) as Product;
-    check(await sb.from("product_ingredients").delete().eq("product_id", saved.id));
-    if (ingredients.length)
-      check(await sb.from("product_ingredients").insert(ingredients.map((i) => ({ ...i, product_id: saved.id }))));
-    return { ...saved, ingredients };
-  },
-  async deleteProduct(id) {
-    check(await supabase().from("products").delete().eq("id", id));
-  },
-  async listSds(productId) {
-    return check(
-      await supabase().from("sds_documents").select("*").eq("product_id", productId).order("version"),
-    ) as SdsRecord[];
-  },
-  async addSds(r) {
-    check(await supabase().from("sds_documents").insert(r));
-  },
+  listSds: (id) => api<SdsRecord[]>(`/api/products/${encodeURIComponent(id)}/sds`),
+  issueSds: (id, data) => api<SdsRecord[]>(`/api/products/${encodeURIComponent(id)}/sds`, { method: "POST", body: data }),
 };
 
-export const store: Store = DEMO_MODE ? localStore : dbStore;
+// ---------------- mode ----------------
+
+let modePromise: Promise<"db" | "demo"> | null = null;
+/** "db" when the server has a database configured, otherwise "demo". */
+export function getMode() {
+  modePromise ??= api<{ db: boolean }>("/api/config")
+    .then((r): "db" | "demo" => (r.db ? "db" : "demo"))
+    .catch((): "db" | "demo" => "demo");
+  return modePromise;
+}
+
+const pick = async () => ((await getMode()) === "db" ? apiStore : localStore);
+
+export const store: Store = {
+  getCompany: async () => (await pick()).getCompany(),
+  saveCompany: async (c) => (await pick()).saveCompany(c),
+  listMaterials: async () => (await pick()).listMaterials(),
+  saveMaterial: async (m) => (await pick()).saveMaterial(m),
+  listProducts: async () => (await pick()).listProducts(),
+  getProduct: async (id) => (await pick()).getProduct(id),
+  saveProduct: async (p) => (await pick()).saveProduct(p),
+  deleteProduct: async (id) => (await pick()).deleteProduct(id),
+  listSds: async (id) => (await pick()).listSds(id),
+  issueSds: async (id, d) => (await pick()).issueSds(id, d),
+};

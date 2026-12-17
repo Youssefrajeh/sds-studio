@@ -86,18 +86,16 @@ export default function SdsPage() {
 
   async function issue() {
     if (!r) return;
-    const v = version + 1;
-    const recs: SdsRecord[] = (["en", "fr"] as Lang[]).map((language) => ({
-      product_id: id,
-      version: v,
-      language,
-      signal_word: r.signalWord,
-      classification: { classes: r.classes, hStatements: r.hStatements, pStatements: r.pStatements },
-      issued_at: new Date().toISOString(),
-    }));
-    for (const rec of recs) await store.addSds(rec);
-    setHistory([...history, ...recs]);
-    setMsg(`Version ${v} issued in English and French.`);
+    try {
+      const recs = await store.issueSds(id, {
+        signal_word: r.signalWord,
+        classification: { classes: r.classes, hStatements: r.hStatements, pStatements: r.pStatements },
+      });
+      setHistory([...history, ...recs]);
+      setMsg(`Version ${recs[0]?.version} issued in English and French.`);
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : "Could not issue the SDS.");
+    }
   }
 
   const issuedDate = history.length ? history[history.length - 1].issued_at.slice(0, 10) : today;

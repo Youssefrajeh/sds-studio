@@ -25,8 +25,7 @@ against your suppliers' own SDSs.
 
 ## Stack
 
-Next.js (App Router, TypeScript, Tailwind) and Supabase (Postgres, Auth, Row
-Level Security).
+Next.js (App Router, route handlers, TypeScript, Tailwind) and MongoDB Atlas.
 
 ## Run it
 
@@ -40,7 +39,7 @@ Open http://localhost:3000.
 The scripts use webpack with the WebAssembly compiler as a fallback, so the app
 also runs on Windows PCs where Smart App Control blocks Next.js's native compiler.
 
-With no Supabase keys the app runs in **demo mode** and saves data in the
+With no `MONGODB_URI` the app runs in **demo mode** and saves data in the
 browser.
 
 ## Styles
@@ -50,40 +49,42 @@ Tailwind's native binaries. After you add or change Tailwind classes, run
 `npm run css` (or `npm run css:watch` while you work) on a machine that allows
 native Node modules. Edit `src/styles/tailwind.css`, never `globals.css`.
 
-## Connect Supabase
+## Connect MongoDB
 
-1. Create a project at supabase.com.
-2. In the SQL editor, run `supabase/migrations/001_schema.sql`, then
-   `supabase/seed.sql`.
-3. Copy `.env.example` to `.env.local` and fill in the project URL and anon key
-   (Project Settings > API).
-4. Restart `npm run dev`, create an account, and enter your company name.
+1. Create a free cluster on MongoDB Atlas (M0).
+2. In Atlas, add a database user, and add your IP under **Network Access**.
+3. Copy `.env.example` to `.env.local` and set:
+   - `MONGODB_URI`: from **Connect > Drivers**, with your database user's password
+   - `AUTH_SECRET`: any random string of 32+ characters
+4. Restart `npm run dev`, create an account, and fill in your company details.
 
-Each company only sees its own products and materials (Row Level Security).
-Library materials (`company_id` null) are shared and read-only.
+The app's API routes (`src/app/api`) are the only code that talks to MongoDB.
+Every query is filtered by the signed-in user's company, so companies never see
+each other's data. Passwords are hashed with scrypt, and sessions are signed
+cookies.
 
 ## Database
 
-| Table | Holds |
+| Collection | Holds |
 | --- | --- |
 | companies | Customer companies (SDS supplier details) |
-| users | App users, linked to a company |
-| raw_materials | Chemicals: name, CAS, supplier SDS link |
-| hazard_classes | A material's hazard classes and specific limits |
-| hazard_statements | H-code wording in English and French |
-| products | Products, plus free text for SDS sections |
-| product_ingredients | Formula: material and percent by weight |
-| sds_documents | Issued SDS versions |
+| users | Email, password hash, company |
+| raw_materials | A company's own chemicals, with hazard classes embedded |
+| products | Products, with the formula (ingredients) embedded |
+| sds_documents | Issued SDS versions, English and French |
+
+The starter library of raw materials and the H/P statement wording live in
+code (`src/lib/library.ts`, `src/lib/statements.ts`).
 
 ## Scripts
 
 - `npm test`: classification tests
-- `npm run seed:sql`: rebuild `supabase/seed.sql` from `src/lib/library.ts`
+- `npm run css`: rebuild the Tailwind styles
 - `npm run build`: production build
 
 ## Next steps
 
-- Generate the PDF on the server and store it in Supabase Storage
+- Generate the PDF on the server and store it
 - More hazard classes: acute toxicity, flammable liquids, corrosive to metals
 - Import ingredient data from supplier SDS PDFs
 - Stripe billing for monthly plans
