@@ -43,6 +43,13 @@ also runs on Windows PCs where Smart App Control blocks Next.js's native compile
 With no Supabase keys the app runs in **demo mode** and saves data in the
 browser.
 
+## Styles
+
+Tailwind is prebuilt into `src/app/globals.css`, so the app runs without
+Tailwind's native binaries. After you add or change Tailwind classes, run
+`npm run css` (or `npm run css:watch` while you work) on a machine that allows
+native Node modules. Edit `src/styles/tailwind.css`, never `globals.css`.
+
 ## Connect Supabase
 
 1. Create a project at supabase.com.
