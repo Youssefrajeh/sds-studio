@@ -4,12 +4,13 @@ import { MongoClient, type Db } from "mongodb";
 // One MongoClient per server process. In development, keep it on globalThis so
 // hot reloads reuse the connection pool instead of opening a new one each time.
 
-const uri = process.env.MONGODB_URI;
-export const dbConfigured = !!uri;
+/** Read at request time, so a variable added in the host's settings is picked up on the next deploy or restart. */
+export const dbConfigured = () => !!process.env.MONGODB_URI?.trim();
 
 const g = globalThis as unknown as { _sdsMongo?: Promise<MongoClient>; _sdsIndexes?: Promise<void> };
 
 export async function getDb(): Promise<Db> {
+  const uri = process.env.MONGODB_URI?.trim().replace(/^"|"$/g, "");
   if (!uri) throw new Error("MONGODB_URI is not set");
   g._sdsMongo ??= new MongoClient(uri, { appName: "sds-studio", maxPoolSize: 10, serverSelectionTimeoutMS: 10000 }).connect();
   try {
